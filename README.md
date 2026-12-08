@@ -4,11 +4,11 @@ Load published posts from [micropub-cms](https://github.com/luther-io/micropub-c
 
 Set these three private build environment variables:
 
-| Setting       | Value                                              |
-| ------------- | -------------------------------------------------- |
-| `MPCMS_URL`   | CMS base URL, e.g. `http://localhost:8787`         |
-| `MPCMS_TOKEN` | A token with read access to the site               |
-| `MPCMS_SITE`  | The public destination URL registered with the CMS |
+| Setting       | Value                                                                                |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `MPCMS_URL`   | HTTPS base URL of the CMS; HTTP is accepted for `localhost`, `127.0.0.1`, or `[::1]` |
+| `MPCMS_TOKEN` | A token with read access to the site                                                 |
+| `MPCMS_SITE`  | The public destination URL registered with the CMS                                   |
 
 In an Astro project with the workspace package installed, define a collection in `src/content.config.ts`:
 
