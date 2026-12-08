@@ -1,0 +1,21 @@
+{
+  "name": "@luther-io/astro-micropub-loader",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "pnpm --filter micropub-site-fixture test",
+    "lint": "oxlint",
+    "fmt:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "astro": "7.4.13",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0"
+  },
+  "peerDependencies": {
+    "astro": "^7.4.7"
+  },
+  "packageManager": "pnpm@12.23.0"
+}
