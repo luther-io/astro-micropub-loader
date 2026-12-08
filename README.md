@@ -23,6 +23,8 @@ export const collections = {
 
 Use `getCollection("journal")` in a page. Entries are keyed by the CMS post UID; `entry.data` contains the Micropub properties, including `url`, `name` (when present), and `content`.
 
+`entry.data.kind` is `article`, `note`, `photo`, `bookmark`, or `reply`. Use Astro’s `const { Content } = await render(entry)` to display the sanitized body. Templates can use `photo`, `bookmark-of`, and `in-reply-to` directly; see the [fixture detail page](./fixtures/micropub-site/src/pages/%5B...path%5D.astro) for an example.
+
 ## Try the fixture
 
 Use the Node version in `.nvmrc`, then run `pnpm install --frozen-lockfile` and `pnpm test`. The test builds a second Astro site against a local fixture server and needs no credentials.
