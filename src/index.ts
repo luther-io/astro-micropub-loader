@@ -1,15 +1,76 @@
 import type { Loader } from "astro/loaders";
 import { z } from "astro/zod";
-import { renderPostBody } from "./render";
+import {
+  buildVariantSrcset,
+  DISPLAY_VARIANT_TIERS,
+  renderPostBody,
+  type MicropubMediaAsset,
+  type MicropubMediaExif,
+  type MicropubMediaVariant,
+} from "./render";
 
-const configSchema = z.object({
-  destination: z.array(z.object({ uid: z.url() })),
-});
+export {
+  buildVariantSrcset,
+  type MicropubMediaAsset,
+  type MicropubMediaExif,
+  type MicropubMediaVariant,
+};
 
 const publicUrl = z.url({ protocol: /^https?$/ }).refine((value) => {
   const url = new URL(value);
   return !url.username && !url.password;
 });
+
+const configSchema = z.object({
+  "media-endpoint": publicUrl.optional(),
+  destination: z.array(z.object({ uid: z.url() })),
+});
+
+const mediaVariantSchema = z.object({
+  url: publicUrl,
+  width: z.int().positive(),
+  height: z.int().positive(),
+});
+
+const mediaExifSchema = z.object({
+  make: z.string().optional(),
+  model: z.string().optional(),
+  lens: z.string().optional(),
+  focalLengthMm: z.number().positive().optional(),
+  aperture: z.number().positive().optional(),
+  shutterSpeed: z.string().optional(),
+  iso: z.int().positive().optional(),
+  capturedAt: z.string().optional(),
+  tzOffset: z.string().optional(),
+});
+
+const mediaAssetSchema = z.object({
+  url: publicUrl,
+  width: z.int().positive().nullable().optional(),
+  height: z.int().positive().nullable().optional(),
+  variants: z
+    .object({
+      "480": mediaVariantSchema.optional(),
+      "960": mediaVariantSchema.optional(),
+      "1200": mediaVariantSchema.optional(),
+      "1600": mediaVariantSchema.optional(),
+    })
+    .optional(),
+  exif: mediaExifSchema.nullable().optional(),
+});
+
+const pagingSchema = z.object({
+  limit: z.int().positive(),
+  offset: z.int().nonnegative(),
+  total: z.int().nonnegative(),
+  hasMore: z.boolean(),
+});
+
+const mediaPageSchema = z.object({
+  items: z.array(mediaAssetSchema),
+  paging: pagingSchema,
+});
+
 const photo = z.union([publicUrl, z.object({ value: publicUrl, alt: z.string().optional() })]);
 const postProperties = z.looseObject({
   uid: z.tuple([z.string().min(1)]),
@@ -18,6 +79,7 @@ const postProperties = z.looseObject({
   published: z.tuple([z.iso.datetime({ offset: true })]),
   updated: z.tuple([z.iso.datetime({ offset: true })]),
   "post-status": z.tuple([z.literal("published")]),
+  visibility: z.tuple([z.literal("public")]).optional(),
   name: z.array(z.string()).optional(),
   summary: z.array(z.string()).optional(),
   category: z.array(z.string()).optional(),
@@ -34,7 +96,11 @@ const sections = {
   bookmarks: "bookmark",
   replies: "reply",
 } as const;
-const postSchema = postProperties.extend({ kind: z.enum(sections) });
+
+const postSchema = postProperties.extend({
+  kind: z.enum(sections),
+  media: z.record(z.string(), mediaAssetSchema).optional(),
+});
 export type MicropubPost = z.infer<typeof postSchema>;
 
 function postKind(properties: z.infer<typeof postProperties>): MicropubPost["kind"] {
@@ -55,12 +121,7 @@ function postKind(properties: z.infer<typeof postProperties>): MicropubPost["kin
 
 const pageSchema = z.object({
   items: z.array(z.object({ type: z.tuple([z.literal("h-entry")]), properties: postProperties })),
-  paging: z.object({
-    limit: z.int().positive(),
-    offset: z.int().nonnegative(),
-    total: z.int().nonnegative(),
-    hasMore: z.boolean(),
-  }),
+  paging: pagingSchema,
 });
 
 function required(name: string, value: string | undefined): string {
@@ -91,7 +152,9 @@ function configuredUrl(name: string, value: string): URL {
   return url;
 }
 
-export function micropubLoader(): Loader & { schema: typeof postSchema } {
+export function micropubLoader({
+  allowImage,
+}: { allowImage?: (url: string) => boolean } = {}): Loader & { schema: typeof postSchema } {
   return {
     name: "@luther-io/astro-micropub-loader",
     schema: postSchema,
@@ -100,15 +163,16 @@ export function micropubLoader(): Loader & { schema: typeof postSchema } {
         "MPCMS_URL",
         required("MPCMS_URL", import.meta.env.MPCMS_URL ?? process.env.MPCMS_URL),
       );
-      const site = configuredUrl(
-        "MPCMS_SITE",
-        required("MPCMS_SITE", import.meta.env.MPCMS_SITE ?? process.env.MPCMS_SITE),
-      );
+      const site = required("MPCMS_SITE", import.meta.env.MPCMS_SITE ?? process.env.MPCMS_SITE);
+      configuredUrl("MPCMS_SITE", site);
       const token = required("MPCMS_TOKEN", import.meta.env.MPCMS_TOKEN ?? process.env.MPCMS_TOKEN);
       endpoint.pathname = `${endpoint.pathname.replace(/\/$/, "")}/micropub`;
 
-      async function query(params: Record<string, string>): Promise<unknown> {
-        const url = new URL(endpoint);
+      async function queryEndpoint(
+        targetEndpoint: URL,
+        params: Record<string, string>,
+      ): Promise<unknown> {
+        const url = new URL(targetEndpoint);
         url.search = new URLSearchParams(params).toString();
         const response = await fetch(url, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -124,21 +188,73 @@ export function micropubLoader(): Loader & { schema: typeof postSchema } {
         }
       }
 
+      const query = (params: Record<string, string>): Promise<unknown> =>
+        queryEndpoint(endpoint, params);
+
       const config = configSchema.safeParse(await query({ q: "config" }));
       if (!config.success) throw new Error("Micropub CMS returned invalid destination data.");
-      const destination = config.data.destination.find(
-        ({ uid }) => new URL(uid).href.replace(/\/$/, "") === site.href.replace(/\/$/, ""),
-      );
+      const destination = config.data.destination.find(({ uid }) => uid === site);
       if (!destination)
         throw new Error("MPCMS_SITE is not a destination available to MPCMS_TOKEN.");
 
       const destinationUid = destination.uid;
+
+      const mediaByUrl = new Map<string, MicropubMediaAsset>();
+      const rawMediaEndpoint = config.data["media-endpoint"];
+      if (rawMediaEndpoint) {
+        const mediaEndpoint = configuredUrl("media-endpoint", rawMediaEndpoint);
+        if (mediaEndpoint.origin === endpoint.origin) {
+          let mediaTotal: number | undefined;
+          let mediaRead = 0;
+          do {
+            const mediaPage = mediaPageSchema.safeParse(
+              await queryEndpoint(mediaEndpoint, {
+                q: "source",
+                "mp-destination": destinationUid,
+                limit: "100",
+                offset: String(mediaRead),
+              }),
+            );
+            if (!mediaPage.success) {
+              throw new Error("Micropub CMS returned an invalid media-source page.");
+            }
+            const { items, paging } = mediaPage.data;
+            mediaTotal ??= paging.total;
+            const end = mediaRead + items.length;
+            const expectMore = end < mediaTotal;
+            if (
+              paging.offset !== mediaRead ||
+              paging.total !== mediaTotal ||
+              items.length > paging.limit ||
+              end > mediaTotal ||
+              paging.hasMore !== expectMore ||
+              (paging.hasMore && !items.length)
+            ) {
+              throw new Error("Micropub CMS returned inconsistent media pagination.");
+            }
+            for (const item of items) {
+              if (allowImage && !allowImage(item.url)) continue;
+              mediaByUrl.set(item.url, item);
+              if (!item.variants) continue;
+              for (const tier of DISPLAY_VARIANT_TIERS) {
+                const variant = item.variants[tier];
+                if (!variant) continue;
+                if (allowImage && !allowImage(variant.url)) delete item.variants[tier];
+                else mediaByUrl.set(variant.url, item);
+              }
+            }
+            mediaRead = end;
+          } while (mediaRead < mediaTotal);
+        }
+      }
+
       async function readPage(offset: number): Promise<z.infer<typeof pageSchema>> {
         const page = pageSchema.safeParse(
           await query({
             q: "source",
             "mp-destination": destinationUid,
             "post-status": "published",
+            visibility: "public",
             limit: "100",
             offset: String(offset),
           }),
@@ -172,6 +288,11 @@ export function micropubLoader(): Loader & { schema: typeof postSchema } {
           const id = properties.uid[0];
           if (posts.has(id)) throw new Error("Micropub CMS returned a duplicate post UID.");
           const kind = postKind(properties);
+          if (allowImage && properties.photo) {
+            properties.photo = properties.photo.filter((photo) =>
+              allowImage(typeof photo === "string" ? photo : photo.value),
+            );
+          }
           if (
             (kind === "photo" && !properties.photo?.length) ||
             (kind === "bookmark" && !properties["bookmark-of"]) ||
@@ -181,8 +302,24 @@ export function micropubLoader(): Loader & { schema: typeof postSchema } {
               `Micropub CMS returned a ${kind} post without its required media or target.`,
             );
           }
-          const rendered = await renderPostBody(properties.content ?? [], renderMarkdown);
-          const data = await parseData({ id, data: { ...properties, kind } });
+          const matchedMedia: Record<string, MicropubMediaAsset> = {};
+          for (const entry of properties.photo ?? []) {
+            const photoUrl = typeof entry === "string" ? entry : entry.value;
+            const asset = mediaByUrl.get(photoUrl);
+            if (asset) matchedMedia[photoUrl] = asset;
+          }
+          const rendered = await renderPostBody(
+            properties.content ?? [],
+            renderMarkdown,
+            mediaByUrl,
+            allowImage,
+          );
+          const rawData = {
+            ...properties,
+            kind,
+            media: Object.keys(matchedMedia).length > 0 ? matchedMedia : undefined,
+          };
+          const data = await parseData({ id, data: rawData });
           posts.set(id, { id, data, rendered, digest: generateDigest({ data, rendered }) });
         }
       } while (posts.size < total);
