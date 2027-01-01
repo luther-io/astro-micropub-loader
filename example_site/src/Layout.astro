@@ -1,0 +1,43 @@
+---
+import { publicBase } from "../../shared/urls";
+import { siteName } from "./journal";
+import "./style.css";
+
+interface Props { title?: string; description?: string; }
+const { title, description = "A personal journal of writing, photographs and saved links." } = Astro.props;
+const archive = Astro.url.pathname.startsWith("/archive/");
+const canonical = new URL(Astro.url.pathname, publicBase);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} · ${siteName}` : siteName}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/rss+xml" href="/feed.xml" title={siteName} />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="mast">
+      <a class="brand" href="/"><img src="/mark.svg" width="40" height="40" alt="" />{siteName}</a>
+      <nav aria-label="Main">
+        <a href="/" aria-current={Astro.url.pathname === "/" ? "page" : undefined}>Journal</a>
+        <a href="/archive/" aria-current={archive ? "page" : undefined}>Archive</a>
+        <a class="feed" href="/feed.xml" aria-label="RSS feed" title="RSS feed">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="4" cy="16" r="2" fill="currentColor"/>
+            <path d="M3 9a8 8 0 0 1 8 8M3 3a14 14 0 0 1 14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <span>{siteName} &nbsp;·&nbsp; Built with <a href="https://astro.build/">Astro</a> and <a href="https://github.com/luther-io/astro-micropub-loader">Micropub</a></span>
+      <a href="/feed.xml">RSS feed ↗</a>
+    </footer>
+  </body>
+</html>

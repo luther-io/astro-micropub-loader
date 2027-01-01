@@ -1,0 +1,37 @@
+---
+import { render } from "astro:content";
+import Layout from "../Layout.astro";
+import Image from "../Image.astro";
+import { journal, sections } from "../journal";
+
+export async function getStaticPaths() {
+  const posts = await journal();
+  return posts.map((post, index) => ({
+    params: { path: post.path },
+    props: { post, newer: posts[index-1]?.href, older: posts[index+1]?.href },
+  }));
+}
+const { post, newer, older } = Astro.props;
+const { entry, data, title, target, dateLabel, excerpt } = post;
+const { Content } = await render(entry);
+const section = sections[data.kind];
+---
+<Layout title={title} description={excerpt || title}>
+  <article class="detail">
+    <header>
+      <a class="kind" data-kind={data.kind} href={`/archive/${section.toLowerCase()}/`}>{data.kind}</a>
+      <time datetime={data.published[0]}>{dateLabel}</time>
+      <h1>{title}</h1>
+      {target && <p>{data.kind === "reply" ? "In reply to " : "Saved from "}<a href={target}>{new URL(target).hostname} ↗</a></p>}
+    </header>
+    {data.photo?.map((_, index) => <Image data={data} index={index} />)}
+    <div class="prose">
+      {entry.rendered?.html?.trim() ? <Content /> : data.summary?.[0] && <p>{data.summary[0]}</p>}
+    </div>
+  </article>
+  <nav class="adjacent" aria-label="More entries">
+    <span>{newer && <a href={newer}>← Newer</a>}</span>
+    <a href="/archive/">Archive</a>
+    <span>{older && <a href={older}>Older →</a>}</span>
+  </nav>
+</Layout>

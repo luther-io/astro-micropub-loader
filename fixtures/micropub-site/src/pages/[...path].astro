@@ -1,7 +1,7 @@
 ---
 import { render } from "astro:content";
 import { buildVariantSrcset } from "@luther-io/astro-micropub-loader";
-import { publicPosts } from "../posts";
+import { publicPosts } from "../../../../shared/posts";
 
 export async function getStaticPaths() {
   const posts = await publicPosts();
@@ -66,5 +66,5 @@ function formatExifLine(rawUrl: string): string | undefined {
       <img src={rawUrl} alt={alt} />
     );
   })}
-  <Content />
+  {entry.rendered?.html?.trim() ? <Content /> : data.summary?.[0] && <p>{data.summary[0]}</p>}
 </article>

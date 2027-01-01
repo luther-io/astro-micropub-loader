@@ -27,13 +27,45 @@ To restrict photos and inline images, pass `micropubLoader({ allowImage })` with
 
 `entry.data.kind` is `article`, `note`, `photo`, `bookmark`, or `reply`. Use Astro’s `const { Content } = await render(entry)` to display the sanitized body. Templates can use `photo`, `bookmark-of`, and `in-reply-to` directly; see the [fixture detail page](./fixtures/micropub-site/src/pages/%5B...path%5D.astro) for an example.
 
-## Try the fixture
+## Build the example website
 
-Use the Node version in `.nvmrc`, then run `pnpm install --frozen-lockfile` and `pnpm test`. The test builds a second Astro site against a local fixture server and needs no credentials.
+[Fieldnotes](./example_site/) is a static Astro journal. It features the newest photo, lists recent entries, and groups the archive by year and post type. It also publishes `/feed.xml` and `/journal.json`. Change the title in `example_site/src/journal.ts` and the theme in `example_site/src/style.css`.
 
-To build the fixture against a CMS, set the three loader variables and these two HTTPS addresses in your environment or in `fixtures/micropub-site/.env`:
+Use the Node version in `.nvmrc` and pnpm from `package.json`. From the repository root:
 
-- `MPCMS_PUBLIC_URL` — the Site’s public base URL, for example `https://journal.example`. The fixture checks each permalink against this address independently of `MPCMS_SITE`.
-- `MPCMS_MEDIA_URL` — the public media prefix **including the Site ID**, for example `https://images.example/media-files/site-two`. Copy the part before `YYYY/MM/` from a display image URL. The fixture allows only CMS WebP display variants under this prefix, including in Markdown and HTML.
+```sh
+pnpm install --frozen-lockfile
+cp -n example_site/.env.example example_site/.env
+```
+
+Fill in the three settings above in `example_site/.env`. Copy `MPCMS_SITE` from the selected destination's `uid` in the CMS `q=config` response. Use a read-only token scoped to that Site. Set two more values:
+
+- `MPCMS_PUBLIC_URL` — the canonical website origin, e.g. `https://journal.example`. The CMS permalinks must use this origin. Navigation stays on the current hostname, including on an alias.
+- `MPCMS_MEDIA_URL` — the public display image prefix **including the Site ID**, e.g. `https://images.example/media-files/site-two`. Copy everything before `YYYY/MM/` from a display image URL.
+
+```sh
+pnpm --filter micropub-example-site build
+pnpm --filter micropub-example-site preview
+```
+
+Open the local URL printed by Astro. The build checks `example_site/dist/` for the CMS token and original media paths. Serve only that directory. To work on templates, use `pnpm --filter micropub-example-site dev`.
+
+### Cloudflare Workers Builds
+
+Connect the repository at its root. Use `main` as the production branch for the staging Worker. Set the five CMS settings in the build environment, marking `MPCMS_TOKEN` as a secret. Set `ASTRO_WORKER_NAME` to the existing Worker's name.
+
+| Step                        | Command or path                                            |
+| --------------------------- | ---------------------------------------------------------- |
+| Build                       | `pnpm --filter micropub-example-site build`                |
+| Static output               | `example_site/dist/`                                       |
+| Deploy from repository root | `cd example_site && unset MPCMS_TOKEN && cf deploy ./dist` |
+
+Use a deployment credential scoped to this Worker. Configure custom domains on the Worker in Cloudflare. The [deployment config](./example_site/cloudflare.config.ts) leaves domains out so a content update doesn't need to modify DNS. Point the Site's deploy hook at the same branch. Keep the hook URL private.
+
+## Test the loader
+
+Run `pnpm test` from the repository root. It builds the fixture and example against a local two-Site server without live credentials.
+
+To build just the fixture against a CMS, set the same five CMS variables in your environment or in `fixtures/micropub-site/.env`. Both sites allow only CMS WebP display variants under the selected media prefix, including in Markdown and HTML.
 
 Run `pnpm --filter micropub-site-fixture build`. The index links to each article, note, photo, bookmark or reply. `journal.json` lists only IDs, kinds, permalinks and slugs.

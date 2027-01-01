@@ -1,0 +1,14 @@
+{
+  "name": "micropub-example-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && node verify-output.ts",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@luther-io/astro-micropub-loader": "workspace:*",
+    "astro": "^7.4.7"
+  }
+}

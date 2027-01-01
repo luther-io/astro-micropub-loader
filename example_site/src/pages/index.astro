@@ -1,0 +1,36 @@
+---
+import Layout from "../Layout.astro";
+import Image from "../Image.astro";
+import PostList from "../PostList.astro";
+import { journal, siteName } from "../journal";
+
+const posts = await journal();
+const feature = posts.find(({ data }) => data.kind === "photo" && data.photo?.length) ?? posts[0];
+const recent = posts.filter(post => post !== feature).slice(0,8);
+---
+<Layout>
+  {feature ? (
+    <article class="feature">
+      <a href={feature.href}>
+        {!!feature.data.photo?.length && <Image data={feature.data} cover />}
+        <div class="intro">
+          <span class="kind" data-kind={feature.data.kind}>{feature.data.kind}</span>
+          <h1>{feature.title}</h1>
+          {feature.excerpt && <p>{feature.excerpt}</p>}
+          <time datetime={feature.data.published[0]}>{feature.dateLabel}</time>
+          <span class="read">View {feature.data.kind} <span aria-hidden="true">→</span></span>
+        </div>
+      </a>
+    </article>
+  ) : <h1>{siteName}</h1>}
+  {recent.length > 0 && (
+    <section>
+      <div class="section-title">
+        <h2>Recent entries</h2>
+        <a href="/archive/">Full archive →</a>
+      </div>
+      <PostList posts={recent} />
+    </section>
+  )}
+  {!posts.length && <p>No entries published yet.</p>}
+</Layout>

@@ -12,7 +12,7 @@ function baseUrl(name: string, value: string | undefined): string {
   return `${base}/`;
 }
 
-const publicBase = baseUrl(
+export const publicBase = baseUrl(
   "MPCMS_PUBLIC_URL",
   import.meta.env.MPCMS_PUBLIC_URL ?? process.env.MPCMS_PUBLIC_URL,
 );
