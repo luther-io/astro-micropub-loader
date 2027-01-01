@@ -26,3 +26,13 @@ export async function publicPosts() {
     return { entry, path };
   });
 }
+
+export async function journalResponse() {
+  const posts = await publicPosts();
+  return Response.json(
+    posts.map(({ entry: { id, data } }) => ({
+      id,
+      data: { kind: data.kind, url: data.url, "mp-slug": data["mp-slug"] },
+    })),
+  );
+}

@@ -1,4 +1,5 @@
 packages:
+  - example_site
   - fixtures/*
 allowBuilds:
   esbuild: true

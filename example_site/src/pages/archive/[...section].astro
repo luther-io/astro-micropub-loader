@@ -1,0 +1,36 @@
+---
+import Layout from "../../Layout.astro";
+import PostList from "../../PostList.astro";
+import { journal, sections } from "../../journal";
+
+export async function getStaticPaths() {
+  const posts = await journal();
+  const kinds = Object.keys(sections) as (keyof typeof sections)[];
+  const filters = [
+    { section: undefined, label: "All", posts },
+    ...kinds.map(kind => ({
+      section: sections[kind].toLowerCase(), label: sections[kind],
+      posts: posts.filter(post => post.data.kind === kind),
+    })).filter(group => group.posts.length),
+  ];
+  const links = filters.map(({ section, label }) => ({ section, label }));
+  return filters.map(({ section, label, posts }) => ({
+    params: { section }, props: { label, posts, links },
+  }));
+}
+const { label, posts, links } = Astro.props;
+const years = Map.groupBy(posts, post => post.date.getUTCFullYear());
+---
+<Layout title={label === "All" ? "Archive" : `${label} archive`}>
+  <h1>Archive</h1>
+  <nav class="filters" aria-label="Post type">
+    {links.map(link => (
+      <a href={link.section ? `/archive/${link.section}/` : "/archive/"}
+        aria-current={link.label === label ? "page" : undefined}>{link.label}</a>
+    ))}
+  </nav>
+  {Array.from(years, ([year, entries]) => (
+    <section><h2>{year}</h2><PostList posts={entries} /></section>
+  ))}
+  {!posts.length && <p>No entries published yet.</p>}
+</Layout>

@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const fixture = fileURLToPath(new URL(".", import.meta.url));
+const example = fileURLToPath(new URL("../../example_site/", import.meta.url));
 const cli = fileURLToPath(new URL("./bin/astro.mjs", import.meta.resolve("astro/package.json")));
 
 const first = "https://cms.example/sites/one";
@@ -55,6 +56,7 @@ function fixtureProperties(path: string, site: string): Record<string, unknown[]
         ],
       };
     case "notes":
+      if (slug === "short") return { ...properties, summary: ["An update <from> the road"] };
       return {
         ...properties,
         content: [
@@ -167,11 +169,17 @@ test("build a second Astro site using only the selected CMS destination", async 
   };
 
   const output = join(fixture, "dist");
-  async function build(settings: NodeJS.ProcessEnv, expectedError?: string): Promise<void> {
+  const testDir = ".astro/test-output";
+  async function build(
+    settings: NodeJS.ProcessEnv,
+    expectedError?: string,
+    cwd = fixture,
+  ): Promise<void> {
     let log: string;
+    const dir = cwd === example ? testDir : "dist";
     try {
-      const { stdout, stderr } = await run(process.execPath, [cli, "build"], {
-        cwd: fixture,
+      const { stdout, stderr } = await run(process.execPath, [cli, "build", "--outDir", dir], {
+        cwd,
         env: settings,
       });
       log = stdout + stderr;
@@ -185,7 +193,7 @@ test("build a second Astro site using only the selected CMS destination", async 
     }
     assert.ok(!log.includes(token), "Build log exposed the token");
     assert.ok(!expectedError, `Build succeeded despite invalid ${expectedError}`);
-    for (const entry of await readdir(output, { recursive: true, withFileTypes: true })) {
+    for (const entry of await readdir(join(cwd, dir), { recursive: true, withFileTypes: true })) {
       if (!entry.isFile()) continue;
       const bytes = await readFile(join(entry.parentPath, entry.name));
       assert.ok(!bytes.includes(token), `Public file exposed the token: ${entry.name}`);
@@ -251,6 +259,56 @@ test("build a second Astro site using only the selected CMS destination", async 
   );
   assert.ok(article.includes(`src="${landscape}-w960.webp" alt`));
   assert.equal(article.match(/<img /g)?.length, 2);
+
+  await t.test(
+    "render the example website with only the selected Site's public entries",
+    async () => {
+      published = [
+        "articles/story",
+        "notes/short",
+        "photos/portrait",
+        "bookmarks/site",
+        "replies/story",
+      ];
+      await build(env);
+      const note = await readFile(join(output, "notes/short/index.html"), "utf8");
+      assert.ok(note.includes("An update &lt;from&gt; the road"));
+      await build({ ...env, MPCMS_SITE: `${second}/unknown` }, "MPCMS_SITE", example);
+      await build(env, undefined, example);
+      await run(process.execPath, ["verify-output.ts", testDir], { cwd: example, env });
+      const read = (path: string) => readFile(join(example, testDir, path), "utf8");
+      const home = await read("index.html");
+      const archive = await read("archive/index.html");
+      const feed = await read("feed.xml");
+      assert.ok(
+        feed.includes("<description>An update &amp;lt;from&amp;gt; the road</description>"),
+      );
+      const journal = JSON.parse(await read("journal.json"));
+      assert.equal(journal.length, published.length);
+      for (const path of published) {
+        const href = `href="/${path}/"`;
+        assert.ok(home.includes(href) && archive.includes(href), path);
+        assert.ok(feed.includes(`${publicSite}/${path}/`));
+        assert.ok(
+          journal.some(
+            ({ data }: { data: { url: string[] } }) => data.url[0] === `${publicSite}/${path}/`,
+          ),
+        );
+        const page = await read(`${path}/index.html`);
+        assert.ok(page.includes(`rel="canonical" href="${publicSite}/${path}/"`));
+        assert.ok(page.includes('href="/archive/"'));
+      }
+      const photos = await read("archive/photos/index.html");
+      assert.ok(photos.includes("/photos/portrait/") && !photos.includes("/notes/short/"));
+      assert.ok((await read("notes/short/index.html")).includes("An update &lt;from&gt; the road"));
+      const photo = await read("photos/portrait/index.html");
+      assert.ok(
+        photo.includes('alt="First image"') && photo.includes(`src="${portrait}-w960.webp"`),
+      );
+      assert.ok((await read("bookmarks/site/index.html")).includes(`href="${target}"`));
+      assert.ok((await read("replies/story/index.html")).includes(`href="${target}"`));
+    },
+  );
 
   await t.test("read all pages in production and development, without drafts", async () => {
     published = [

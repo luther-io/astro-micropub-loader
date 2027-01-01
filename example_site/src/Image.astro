@@ -1,0 +1,21 @@
+---
+import { buildVariantSrcset, type MicropubPost } from "@luther-io/astro-micropub-loader";
+
+interface Props { data: MicropubPost; index?: number; cover?: boolean }
+const { data, index = 0, cover = false } = Astro.props;
+const photo = data.photo![index]!;
+const url = typeof photo === "string" ? photo : photo.value;
+const alt = typeof photo === "string" ? "" : photo.alt ?? "";
+const media = data.media?.[url];
+const srcset = buildVariantSrcset(media?.variants);
+const exif = media?.exif;
+const camera = [exif?.model, exif?.focalLengthMm && `${exif.focalLengthMm} mm`,
+  exif?.aperture && `ƒ/${exif.aperture}`, exif?.iso && `ISO ${exif.iso}`].filter(Boolean).join(" · ");
+---
+<figure>
+  <img src={media?.variants?.["960"]?.url ?? url} alt={alt}
+    width={media?.width ?? undefined} height={media?.height ?? undefined}
+    srcset={srcset} sizes={srcset ? `(max-width: 760px) 94vw, ${cover ? 640 : 880}px` : undefined}
+    loading={index ? "lazy" : "eager"} />
+  {!cover && camera && <figcaption>{camera}</figcaption>}
+</figure>
