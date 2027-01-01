@@ -9,7 +9,11 @@
     "lint": "oxlint",
     "fmt:check": "oxfmt --check"
   },
+  "dependencies": {
+    "sanitize-html": "^2.18.2"
+  },
   "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
     "astro": "7.4.13",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0"
