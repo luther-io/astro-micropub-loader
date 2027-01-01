@@ -280,6 +280,9 @@ test("build a second Astro site using only the selected CMS destination", async 
       const home = await read("index.html");
       const archive = await read("archive/index.html");
       const feed = await read("feed.xml");
+      assert.ok(
+        feed.includes("<description>An update &amp;lt;from&amp;gt; the road</description>"),
+      );
       const journal = JSON.parse(await read("journal.json"));
       assert.equal(journal.length, published.length);
       for (const path of published) {

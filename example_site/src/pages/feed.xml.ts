@@ -9,8 +9,10 @@ export async function GET() {
   const posts = await journal();
   const items = posts.slice(0, 30).map(({ data, date, title, excerpt }) => {
     const url = escape(data.url[0]);
+    // RSS readers parse item descriptions as HTML after decoding the XML.
+    const descriptionHtml = escape(excerpt || title);
     return `<item><title>${escape(title)}</title><link>${url}</link><guid>${url}</guid>
-      <pubDate>${date.toUTCString()}</pubDate><description>${escape(excerpt || title)}</description></item>`;
+      <pubDate>${date.toUTCString()}</pubDate><description>${escape(descriptionHtml)}</description></item>`;
   });
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>
