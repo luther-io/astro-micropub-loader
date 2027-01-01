@@ -1,6 +1,11 @@
-import { getCollection } from "astro:content";
+import { publicPosts } from "../posts";
 
 export async function GET(): Promise<Response> {
-  const posts = await getCollection("journal");
-  return Response.json(posts.map(({ id, data }) => ({ id, data })));
+  const posts = await publicPosts();
+  return Response.json(
+    posts.map(({ entry: { id, data } }) => ({
+      id,
+      data: { kind: data.kind, url: data.url, "mp-slug": data["mp-slug"] },
+    })),
+  );
 }
